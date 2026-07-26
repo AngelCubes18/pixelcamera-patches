@@ -35,7 +35,9 @@ That has consequences worth knowing before you start:
 - **It won't update itself.** Google Play only updates the real package. When
   Pixel Camera updates, you redo this (about four minutes — see
   [Keeping it up to date](#keeping-it-up-to-date)).
-- **Add Me needs an extra patch** and runs slower. Details below.
+- **Add Me runs slower.** It can't use the Tensor accelerator in a renamed
+  build, so a second patch makes it fall back to CPU models. That patch is on
+  by default; you don't have to do anything. Details below.
 - **Everything else works**, including all lenses, Night Sight, Portrait, video
   and RAW.
 
@@ -70,9 +72,12 @@ installed at all.
 
 | Patch | |
 |---|---|
-| **Use third-party gallery** | required — this is the feature |
-| **Run Add Me without the EdgeTPU** | **required, or the app crashes the moment you tap Add Me** |
-| Use third-party gallery on lock screen | optional, read the warning below before enabling |
+| **Use third-party gallery** | on by default — this is the feature |
+| **Run Add Me without the EdgeTPU** | on by default — leave it on, or the app crashes the moment you tap Add Me |
+| Use third-party gallery on lock screen | off by default — read the warning below before enabling |
+
+The first two are already selected for you. You only need to touch this screen
+if you want the lock-screen patch.
 
 **From `morphe-patches`:**
 
@@ -152,7 +157,7 @@ genuinely fine with you.
 
 | What you see | What it means |
 |---|---|
-| The app closes when you tap Add Me | You skipped **Run Add Me without the EdgeTPU**. Re-patch with it enabled. |
+| The app closes when you tap Add Me | **Run Add Me without the EdgeTPU** got turned off. It is on by default; re-patch with it enabled. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | You skipped **Change package name**. Re-patch with it enabled. |
 | `INSTALL_FAILED_DUPLICATE_PERMISSION` | `updatePermissions` was off. Turn it on and re-patch. |
 | `INSTALL_FAILED_CONFLICTING_PROVIDER` | `updateProviders` was off. Turn it on and re-patch. |

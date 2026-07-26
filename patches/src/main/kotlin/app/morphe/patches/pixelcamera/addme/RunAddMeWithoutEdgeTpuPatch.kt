@@ -75,18 +75,27 @@ private val logger = Logger.getLogger("RunAddMeWithoutEdgeTpuPatch")
  * Add Me runs on the CPU/GPU instead of the Tensor accelerator, so it is slower.
  * Nothing else is affected: the flag is read only by Add Me's asset loader.
  *
- * This patch is only useful on a build that has been renamed and re-signed. On
- * an untouched, Google-signed Pixel Camera it would needlessly disable the
- * accelerator, which is why it is not enabled by default.
+ * ### Why this is enabled by default
+ *
+ * Only a build that keeps Pixel Camera's original package name and Google's
+ * signature can use the EdgeTPU, and such a build cannot be installed on an
+ * unrooted phone at all - the signature check rejects it and the stock app
+ * cannot be uninstalled. Every installable patched build is therefore renamed
+ * and re-signed, and every renamed build crashes on Add Me without this patch.
+ *
+ * Leaving it off would mean shipping a default configuration that is known to
+ * crash. Disable it only if you are patching for a rooted setup where the
+ * original package name and signature survive.
  */
 @Suppress("unused")
 val runAddMeWithoutEdgeTpuPatch = bytecodePatch(
     name = "Run Add Me without the EdgeTPU",
     description = "Makes Add Me load its CPU models instead of the Tensor EdgeTPU models. " +
-        "Required for Add Me to work at all in a renamed or re-signed build, because the " +
-        "EdgeTPU allowlist rejects it and the app aborts instead of falling back. Add Me " +
-        "becomes slower.",
-    default = false,
+        "Without this, Add Me crashes the app instantly in any renamed or re-signed build, " +
+        "because the EdgeTPU allowlist rejects it and the app aborts instead of falling " +
+        "back. Add Me becomes slower. Disable only if the original package name and " +
+        "signature are preserved.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_PIXEL_CAMERA)
 
