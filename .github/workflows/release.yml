@@ -1,0 +1,66 @@
+name: Release
+
+# Morphe Manager and Morphe Desktop consume a patch bundle from a repository's
+# GitHub *Releases*, not from its source tree. Pushing code alone publishes
+# nothing they can use - this workflow attaches the built .mpp to a release so
+# the repository can be added as a patch source.
+#
+# Publish a version by tagging:
+#     git tag v1.0.0 && git push origin v1.0.0
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # app.morphe artifacts live on GitHub Packages, which requires
+      # authentication even for public packages. GITHUB_TOKEN carries
+      # read:packages for workflow runs.
+      - name: Build patch bundle
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew --no-daemon build :patches:generatePatchesList
+
+      - name: Collect bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          # Ship only the patch bundle itself, matching how the upstream
+          # morphe-patches releases are laid out. The -sources/-javadoc
+          # variants are build by-products and must not be published, or the
+          # manager may pick the wrong asset.
+          bundle=$(ls patches/build/libs/*.mpp \
+                   | grep -vE -- '-(sources|javadoc)\.mpp$' \
+                   | head -1)
+          echo "Publishing $bundle"
+          echo "path=$bundle" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: ${{ steps.bundle.outputs.path }}

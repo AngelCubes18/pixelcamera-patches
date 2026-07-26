@@ -78,6 +78,39 @@ java -jar morphe-desktop-all.jar list-patches \
 
 ---
 
+## Publishing, so the Morphe app can use it
+
+Morphe Manager and Morphe Desktop read a patch bundle from a repository's
+**GitHub Releases**. Pushing the source tree publishes nothing they can consume
+— there has to be a release with the `.mpp` attached. Upstream ships exactly one
+asset per release (`patches-1.37.0.mpp`), and this repository matches that.
+
+`.github/workflows/release.yml` does it on tag push:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+That builds the bundle and attaches `patches-<version>.mpp` to a release named
+after the tag. The version comes from `version` in `gradle.properties`, so bump
+that before tagging.
+
+Then add `https://github.com/<you>/<repo>` as a source in Morphe Manager.
+
+Two things to be realistic about before relying on the Manager:
+
+- **The rename patch lives in a different bundle.** Pixel Camera cannot be
+  installed over the stock copy, so "Change package name" from the official
+  `MorpheApp/morphe-patches` source must be enabled *as well*, with
+  `updatePermissions` and `updateProviders` both on. That means adding both
+  sources in the Manager and selecting patches across them.
+- **On-device patching of a 1.2 GB split app is untested here.** Everything in
+  [COMPATIBILITY.md](COMPATIBILITY.md) was verified with Morphe Desktop on a PC.
+  The phone has to merge ~20 split APKs, patch, re-sign and install, which needs
+  several GB of free space and a lot of patience. It may work; it has not been
+  demonstrated.
+
 ## Layout
 
 ```
