@@ -41,117 +41,58 @@ That has consequences worth knowing before you start:
 
 ---
 
-## What you need
+## Install with Morphe Manager
 
-| | |
+Phone only, no computer needed.
+
+### 1. Install Morphe Manager
+
+Grab the APK from
+[MorpheApp/morphe-manager releases](https://github.com/MorpheApp/morphe-manager/releases)
+and install it. You'll have to allow install from unknown sources.
+
+### 2. Add two patch sources
+
+In Morphe Manager, add both of these as patch sources:
+
+```
+https://github.com/Gamer92000/pixelcamera-patches
+https://github.com/MorpheApp/morphe-patches
+```
+
+You need the second one too — the official collection — because it has the
+"Change package name" patch, and without that the patched app cannot be
+installed at all.
+
+### 3. Pick Pixel Camera, then select exactly these patches
+
+**From `pixelcamera-patches`:**
+
+| Patch | |
 |---|---|
-| A Pixel | tested on Pixel 10 Pro XL, Android 17 |
-| A computer with `adb` | [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) |
-| Java 21 or newer | to run the patching tool |
-| USB debugging enabled | Settings → System → Developer options |
-| ~4 GB free disk | Pixel Camera is a 1.2 GB app |
+| **Use third-party gallery** | required — this is the feature |
+| **Run Add Me without the EdgeTPU** | **required, or the app crashes the moment you tap Add Me** |
+| Use third-party gallery on lock screen | optional, read the warning below before enabling |
 
-You do **not** need root, a custom ROM, or Android Studio.
+**From `morphe-patches`:**
 
----
+| Patch | Options to set |
+|---|---|
+| **Change package name** | `updatePermissions` → **on**<br>`updateProviders` → **on** |
 
-## Install
+Both of those options are required. Without them the install fails with
+`INSTALL_FAILED_DUPLICATE_PERMISSION` or `INSTALL_FAILED_CONFLICTING_PROVIDER`,
+because the app declares a permission and a content provider that collide with
+your existing Pixel Camera.
 
-### 1. Build the patch bundle
+Leave everything else off.
 
-There's no published release yet, so build it once — see
-[BUILDING.md](BUILDING.md). It needs a JDK, an Android SDK and a free GitHub
-token, and produces `patches/build/libs/patches-1.0.0.mpp`.
+### 4. Patch and install
 
-Everything after this step uses that file.
+Let it run, then install the result. Pixel Camera is a 1.2 GB app, so this takes
+a while and needs a few GB free.
 
-### 2. Get the tools
-
-```bash
-curl -fL -o morphe-desktop-all.jar \
-  https://github.com/MorpheApp/morphe-desktop/releases/download/v1.12.0/morphe-desktop-1.12.0-all.jar
-
-curl -fL -o patches-1.37.0.mpp \
-  https://github.com/MorpheApp/morphe-patches/releases/download/v1.37.0/patches-1.37.0.mpp
-```
-
-The second one is the official Morphe patch collection. You need it for its
-"Change package name" patch, which is what makes the install possible at all.
-
-### 3. Copy Pixel Camera off your own phone
-
-**Don't download Pixel Camera from a file-sharing site.** The real, current,
-untampered app is already on your phone. Copy it from there:
-
-```powershell
-.\tools\Pull-PixelCamera.ps1 -OutputDirectory .\work\stock
-```
-
-This pulls the base app plus its ~19 feature modules, about 1.2 GB.
-
-Check it's genuine before patching it — this should print Google's signing
-certificate, `f0fd6c5b…60db83`:
-
-```bash
-python tools/apksigcert.py work/stock/base.apk
-```
-
-### 4. Bundle the parts into one file
-
-Pixel Camera ships as a base app plus feature modules. The patcher wants them in
-a single `.apkm`, which is just a zip:
-
-```bash
-python - <<'EOF'
-import os, zipfile
-src, out = 'work/stock', 'work/PixelCamera.apkm'
-with zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED, allowZip64=True) as z:
-    for p in sorted(f for f in os.listdir(src) if f.endswith('.apk')):
-        z.write(os.path.join(src, p), p)
-print('wrote', out)
-EOF
-```
-
-### 5. Patch it
-
-```bash
-java -jar morphe-desktop-all.jar patch \
-    --patches=./patches/build/libs/patches-1.0.0.mpp \
-      -e "Use third-party gallery" \
-      -e "Run Add Me without the EdgeTPU" \
-    --patches=./patches-1.37.0.mpp \
-      -O updatePermissions=true \
-      -O updateProviders=true \
-      -e "Change package name" \
-    --exclusive \
-    --out=./work/PixelCamera-patched.apk \
-    --result-file=./work/result.json \
-    ./work/PixelCamera.apkm
-```
-
-Takes a couple of minutes. When it finishes, `work/result.json` should end with
-`"failedPatches":[]`.
-
-Those two `-O` options matter: without them the install fails, because the app
-declares a permission and a content provider that would collide with the stock
-copy.
-
-### 6. Install it
-
-```bash
-adb install -r work/PixelCamera-patched.apk
-```
-
-About a minute for 1.2 GB. Then grant its permissions so it doesn't prompt on
-first launch:
-
-```bash
-for p in CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO; do
-  adb shell pm grant com.google.android.GoogleCamera.morphe android.permission.$p
-done
-```
-
-You'll now have two camera icons. The patched one is the second.
+You'll end up with two camera icons. The patched one is the new one.
 
 ---
 
@@ -168,15 +109,7 @@ chooser rather than the forced one.
 
 ---
 
-## The patches
-
-Three, and you pick them at step 5:
-
-| Patch | Use it? | What it does |
-|---|---|---|
-| **Use third-party gallery** | Always | The actual feature. |
-| **Run Add Me without the EdgeTPU** | Yes, if you want Add Me | Without it, Add Me crashes the app instantly. See below. |
-| **Use third-party gallery on lock screen** | Probably not | Read the warning below first. |
+## About the patches
 
 ### Add Me
 
@@ -203,38 +136,30 @@ genuinely fine with you.
 
 | What you see | What it means |
 |---|---|
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The "Change package name" patch wasn't applied. Redo step 5. |
-| `INSTALL_FAILED_DUPLICATE_PERMISSION` | Missing `-O updatePermissions=true`. |
-| `INSTALL_FAILED_CONFLICTING_PROVIDER` | Missing `-O updateProviders=true`. |
-| Thumbnail opens Messages, or the wrong app | Clear your default: `adb shell pm clear-package-preferred-activities <gallery package>`, then pick again. |
-| Thumbnail does nothing, photo bounces back | Nothing installed can open that file type. Normal for RAW/DNG if you have no DNG viewer. The camera keeps working. |
-| The app closes when you tap Add Me | The Add Me patch wasn't applied. Redo step 5 with `-e "Run Add Me without the EdgeTPU"`. |
-| Patching fails with `401 Unauthorized` | Only happens when *building* the bundle yourself. See [BUILDING.md](BUILDING.md). |
-
-To watch what's actually happening when you tap the thumbnail:
-
-```powershell
-.\tools\Watch-GalleryLaunch.ps1 -Clear
-```
-
-A working tap looks like this — action `VIEW`, a `typ=`, and no `pkg=`:
-
-```
-ActivityTaskManager: START u0 {act=android.intent.action.VIEW
-    dat=content://media/external/images/media/1234 typ=image/jpeg flg=0x1 ...}
-```
+| The app closes when you tap Add Me | You skipped **Run Add Me without the EdgeTPU**. Re-patch with it enabled. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | You skipped **Change package name**. Re-patch with it enabled. |
+| `INSTALL_FAILED_DUPLICATE_PERMISSION` | `updatePermissions` was off. Turn it on and re-patch. |
+| `INSTALL_FAILED_CONFLICTING_PROVIDER` | `updateProviders` was off. Turn it on and re-patch. |
+| Thumbnail opens the wrong app | Android remembered a default. Long-press that app → App info → **Open by default** → clear, then tap the thumbnail again and pick properly. |
+| Thumbnail does nothing, photo bounces back | Nothing installed can open that file type. Normal for RAW/DNG with no DNG viewer. The camera keeps working. |
+| Patching fails partway | Usually free space. Pixel Camera is 1.2 GB and needs a few GB headroom to unpack, patch and re-sign. |
 
 ---
 
 ## Keeping it up to date
 
-When Pixel Camera updates, the patched copy stays on the old version until you
-redo it. Repeat steps 3–6, roughly four minutes.
+Google Play updates your stock Pixel Camera but not the patched copy, so it
+gradually falls behind. To catch up, patch again in Morphe Manager with the same
+selections.
 
-First, check the patches still fit the new version:
+The patches are pinned to the Pixel Camera version they were verified against,
+so if Manager says the app version isn't compatible, that's the patches needing
+an update rather than anything being broken. Open an issue.
+
+If you're checking a new version yourself:
 
 ```bash
-python tools/verify_fingerprints.py work/stock/base.apk
+python tools/verify_fingerprints.py base.apk
 ```
 
 `RESULT: PASS` means go ahead. Anything else means Google moved the code and the
@@ -258,12 +183,63 @@ patches need updating — see [BUILDING.md](BUILDING.md).
 
 ## Uninstalling
 
+Long-press the patched camera icon and uninstall it, like any app. Your original
+Pixel Camera is unaffected — it was never modified.
+
+---
+
+## Doing it from a PC instead
+
+If Morphe Manager can't finish on-device — it has to merge, patch, re-sign and
+install a 1.2 GB app — do the same thing on a computer. You need `adb`, Java 21+
+and a few GB free.
+
 ```bash
-adb uninstall com.google.android.GoogleCamera.morphe
+# tools
+curl -fL -o morphe-desktop-all.jar \
+  https://github.com/MorpheApp/morphe-desktop/releases/download/v1.12.0/morphe-desktop-1.12.0-all.jar
+curl -fL -o patches-1.37.0.mpp \
+  https://github.com/MorpheApp/morphe-patches/releases/download/v1.37.0/patches-1.37.0.mpp
+# plus patches-1.0.0.mpp from this repo's releases
 ```
 
-Or long-press the icon and uninstall. Your original Pixel Camera is unaffected —
-it was never modified.
+Copy Pixel Camera off your own phone rather than downloading it from anywhere:
+
+```powershell
+.\tools\Pull-PixelCamera.ps1 -OutputDirectory .\work\stock
+```
+
+Zip the parts into one `.apkm`, since Pixel Camera ships as a base app plus
+feature modules:
+
+```bash
+python - <<'EOF'
+import os, zipfile
+src, out = 'work/stock', 'work/PixelCamera.apkm'
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED, allowZip64=True) as z:
+    for p in sorted(f for f in os.listdir(src) if f.endswith('.apk')):
+        z.write(os.path.join(src, p), p)
+EOF
+```
+
+Patch and install:
+
+```bash
+java -jar morphe-desktop-all.jar patch \
+    --patches=./patches-1.0.0.mpp \
+      -e "Use third-party gallery" \
+      -e "Run Add Me without the EdgeTPU" \
+    --patches=./patches-1.37.0.mpp \
+      -O updatePermissions=true -O updateProviders=true \
+      -e "Change package name" \
+    --exclusive \
+    --out=./work/PixelCamera-patched.apk \
+    ./work/PixelCamera.apkm
+
+adb install -r work/PixelCamera-patched.apk
+```
+
+This is the route that's actually been verified end to end.
 
 ---
 
