@@ -1,4 +1,4 @@
-rootProject.name = "morphe-patches-pixelcamera"
+rootProject.name = "pixelcamera-patches"
 
 pluginManagement {
     repositories {

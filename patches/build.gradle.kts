@@ -1,13 +1,15 @@
-group = "app.morphe"
+group = "io.github.gamer92000"
 
 patches {
     about {
-        name = "Pixel Camera third-party gallery patches"
-        description = "Lets the Pixel Camera camera-roll thumbnail open captured media in any installed gallery."
-        source = "git@github.com:julianimhof/morphe-patches-pixelcamera.git"
-        author = "julianimhof"
+        name = "Pixel Camera patches"
+        description = "Patches for the official Pixel Camera: open captured media in any " +
+            "installed gallery instead of requiring Google Photos, and keep Add Me working " +
+            "in a re-signed build."
+        source = "git@github.com:Gamer92000/pixelcamera-patches.git"
+        author = "Gamer92000"
         contact = "na"
-        website = "na"
+        website = "https://github.com/Gamer92000/pixelcamera-patches"
         license = "GPLv3"
     }
 }
