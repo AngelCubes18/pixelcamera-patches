@@ -1,7 +1,7 @@
 {
-  "created_at": "",
-  "description": "",
-  "download_url": "",
+  "created_at": "2026-07-26T18:46:32Z",
+  "description": "Patches for the official Pixel Camera: open captured media in any installed gallery instead of requiring Google Photos, and keep Add Me working in a re-signed build.",
+  "download_url": "https://github.com/Gamer92000/pixelcamera-patches/releases/download/v1.0.1/patches-1.0.0.mpp",
   "signature_download_url": "",
-  "version": ""
+  "version": "1.0.1"
 }
