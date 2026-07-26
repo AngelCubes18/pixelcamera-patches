@@ -76,14 +76,30 @@ installed at all.
 
 **From `morphe-patches`:**
 
-| Patch | Options to set |
+| Patch | |
 |---|---|
-| **Change package name** | `updatePermissions` → **on**<br>`updateProviders` → **on** |
+| **Change package name** | required — without it the patched app cannot be installed |
 
-Both of those options are required. Without them the install fails with
-`INSTALL_FAILED_DUPLICATE_PERMISSION` or `INSTALL_FAILED_CONFLICTING_PROVIDER`,
-because the app declares a permission and a content provider that collide with
-your existing Pixel Camera.
+> ### ⚠️ You must also open its settings
+>
+> Tap the **gear icon** next to "Change package name" and turn **both** switches
+> on. They are **off by default**:
+>
+> * **Update permissions** → on
+> * **Update providers** → on
+>
+> Skip this and patching succeeds, then the install fails at the very end with:
+>
+> ```
+> INSTALL_FAILED_DUPLICATE_PERMISSION: Package com.google.android.GoogleCamera.morphe
+> attempting to redeclare permission
+> com.google.android.GoogleCamera.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+> already owned by com.google.android.GoogleCamera
+> ```
+>
+> That is 1.2 GB of patching wasted, so set them before you start. Pixel Camera
+> declares a custom permission and content providers that collide with the copy
+> already on your phone; these two options rename them.
 
 Leave everything else off.
 
