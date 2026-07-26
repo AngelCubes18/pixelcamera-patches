@@ -41,6 +41,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # git on Windows does not record the executable bit, so the wrapper can
+      # arrive here as 0644 and fail with "./gradlew: Permission denied".
+      # The bit is set in the index too; this is just belt and braces.
+      - name: Make wrapper executable
+        run: chmod +x gradlew
+
       # app.morphe artifacts live on GitHub Packages, which requires
       # authentication even for public packages. GITHUB_TOKEN carries the
       # read:packages scope for workflow runs.
