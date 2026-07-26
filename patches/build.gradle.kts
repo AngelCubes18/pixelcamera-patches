@@ -22,34 +22,20 @@ kotlin {
     }
 }
 
-// Separate configuration so gson is available at runtime for the
-// generatePatchesList task but never bundled into the APK.
-val patchListGeneratorClasspath: Configuration by configurations.creating
-
 dependencies {
-    compileOnly(libs.gson)
-    patchListGeneratorClasspath(libs.gson)
-
     testImplementation(kotlin("test"))
 }
+
+// Note: upstream morphe-patches also registers a `generatePatchesList` task that
+// runs `app.morphe.util.PatchListGeneratorKt`. That class lives in *their* source
+// tree, not in the patcher library, so the task cannot work here. It only emits a
+// human-readable patch listing for their website; the .mpp bundle is already
+// self-describing - `morphe-desktop list-patches` reads the patches and the
+// about metadata straight out of it. `./gradlew build` is all that is needed.
 
 tasks {
     test {
         useJUnitPlatform()
         testLogging { events("passed", "skipped", "failed") }
-    }
-
-    register<JavaExec>("generatePatchesList") {
-        description = "Build patch bundle with patch list"
-
-        dependsOn(build)
-
-        classpath = sourceSets["main"].runtimeClasspath + patchListGeneratorClasspath
-        mainClass.set("app.morphe.util.PatchListGeneratorKt")
-    }
-
-    // Used by gradle-semantic-release-plugin.
-    publish {
-        dependsOn("generatePatchesList")
     }
 }

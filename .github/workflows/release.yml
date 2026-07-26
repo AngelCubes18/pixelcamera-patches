@@ -47,7 +47,7 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew --no-daemon build :patches:generatePatchesList
+        run: ./gradlew --no-daemon build
 
       - name: Collect bundle
         id: bundle

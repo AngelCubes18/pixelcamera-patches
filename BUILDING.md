@@ -61,9 +61,8 @@ Without it the build fails at `:extensions:pixelcamera:minifyReleaseWithR8` with
 ## Build
 
 ```bash
-./gradlew build                          # compile patches + extension, run tests
-./gradlew test                           # tests only
-./gradlew :patches:generatePatchesList   # bundle with patch list metadata
+./gradlew build   # compile patches + extension, run tests, produce the bundle
+./gradlew test    # tests only
 ```
 
 The bundle lands in `patches/build/libs/patches-<version>.mpp`.
