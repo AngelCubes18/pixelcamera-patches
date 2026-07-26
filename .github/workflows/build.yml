@@ -54,7 +54,7 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew --no-daemon build
+        run: ./gradlew --no-daemon build :patches:buildAndroid
 
       - uses: actions/upload-artifact@v4
         with:

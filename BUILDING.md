@@ -61,8 +61,25 @@ Without it the build fails at `:extensions:pixelcamera:minifyReleaseWithR8` with
 ## Build
 
 ```bash
-./gradlew build   # compile patches + extension, run tests, produce the bundle
-./gradlew test    # tests only
+./gradlew build                  # compile patches + extension, run tests
+./gradlew :patches:buildAndroid  # add classes.dex to the bundle - REQUIRED
+./gradlew test                   # tests only
+```
+
+**`buildAndroid` is not optional.** Plain `build` produces a bundle containing
+JVM `.class` files only. Morphe Manager runs on Android and loads patches
+through a dex class loader, so it rejects such a bundle at load time:
+
+```
+java.lang.IllegalStateException: Patch bundle is missing dex entries
+    at PatchBundle$Loader.validateDexEntries
+```
+
+Morphe Desktop does not care, which is why a bundle can look fine on a PC and
+fail on the phone. Check before publishing:
+
+```bash
+unzip -l patches/build/libs/patches-*.mpp | grep classes.dex
 ```
 
 The bundle lands in `patches/build/libs/patches-<version>.mpp`.

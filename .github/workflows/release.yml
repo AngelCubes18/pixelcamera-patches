@@ -58,12 +58,19 @@ jobs:
       # app.morphe artifacts live on GitHub Packages, which requires
       # authentication even for public packages. GITHUB_TOKEN carries
       # read:packages for workflow runs.
+      # buildAndroid is mandatory, not optional. It compiles the patches to DEX
+      # and adds classes.dex to the bundle. Morphe Manager runs on Android and
+      # loads patches through a dex class loader, so a bundle built with plain
+      # `build` (JVM .class files only) is rejected at load time with
+      # "Patch bundle is missing dex entries".
       - name: Build patch bundle and patch list
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: ./gradlew --no-daemon -Pversion="${TAG#v}" :patches:generatePatchesList
+        run: |
+          ./gradlew --no-daemon -Pversion="${TAG#v}" \
+            :patches:generatePatchesList :patches:buildAndroid
 
       - name: Collect bundle
         id: bundle
@@ -85,6 +92,14 @@ jobs:
           # rather than shipping metadata that points at a file that is not there.
           if [ "$name" != "patches-${version}.mpp" ]; then
             echo "::error::Built $name but tag $TAG implies patches-${version}.mpp"
+            exit 1
+          fi
+
+          # A bundle without classes.dex downloads fine and then fails inside
+          # Morphe Manager. Catch it here instead of shipping it.
+          if ! unzip -l "$bundle" | grep -q ' classes\.dex$'; then
+            echo "::error::$name contains no classes.dex - did :patches:buildAndroid run?"
+            unzip -l "$bundle"
             exit 1
           fi
 
