@@ -48,7 +48,13 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
-      # Builds the bundle and regenerates patches-list.json.
+      # The tag is the single source of truth for the version. Passing it to
+      # Gradle keeps the artifact filename, the bundle manifest's Version and
+      # patches-list.json all in step with patches-bundle.json. Without this,
+      # tagging v1.0.1 while gradle.properties still says 1.0.0 produces
+      # patches-1.0.0.mpp advertised as version 1.0.1, and the manager fails
+      # with "patch bundle could not be downloaded".
+      #
       # app.morphe artifacts live on GitHub Packages, which requires
       # authentication even for public packages. GITHUB_TOKEN carries
       # read:packages for workflow runs.
@@ -56,10 +62,13 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew --no-daemon :patches:generatePatchesList
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: ./gradlew --no-daemon -Pversion="${TAG#v}" :patches:generatePatchesList
 
       - name: Collect bundle
         id: bundle
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           # Ship only the patch bundle itself, matching how the upstream
@@ -69,9 +78,19 @@ jobs:
           bundle=$(ls patches/build/libs/*.mpp \
                    | grep -vE -- '-(sources|javadoc)\.mpp$' \
                    | head -1)
+          name=$(basename "$bundle")
+          version="${TAG#v}"
+
+          # Refuse to publish a bundle whose name disagrees with the tag,
+          # rather than shipping metadata that points at a file that is not there.
+          if [ "$name" != "patches-${version}.mpp" ]; then
+            echo "::error::Built $name but tag $TAG implies patches-${version}.mpp"
+            exit 1
+          fi
+
           echo "Publishing $bundle"
-          echo "path=$bundle"          >> "$GITHUB_OUTPUT"
-          echo "name=$(basename "$bundle")" >> "$GITHUB_OUTPUT"
+          echo "path=$bundle" >> "$GITHUB_OUTPUT"
+          echo "name=$name"   >> "$GITHUB_OUTPUT"
 
       - name: Write patches-bundle.json
         env:

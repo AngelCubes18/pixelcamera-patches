@@ -39,8 +39,9 @@ def main() -> int:
         return 1
 
     data = {
+        # Matches the format upstream morphe-patches publishes: no trailing Z.
         "created_at": datetime.datetime.now(datetime.timezone.utc)
-        .strftime("%Y-%m-%dT%H:%M:%SZ"),
+        .strftime("%Y-%m-%dT%H:%M:%S"),
         "description": os.environ.get("DESCRIPTION") or DEFAULT_DESCRIPTION,
         "download_url": f"https://github.com/{repo}/releases/download/{tag}/{asset}",
         # This project does not sign its releases; Morphe treats the signature
