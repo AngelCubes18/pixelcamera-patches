@@ -74,7 +74,8 @@ def string_filter(value: str) -> Filter:
 
 def method_call_filter(defining_class: Optional[str] = None,
                        name: Optional[str] = None,
-                       return_type: Optional[str] = None) -> Filter:
+                       return_type: Optional[str] = None,
+                       parameters: Optional[List[str]] = None) -> Filter:
     parts = []
     if defining_class:
         parts.append(f'definingClass="{defining_class}"')
@@ -82,6 +83,8 @@ def method_call_filter(defining_class: Optional[str] = None,
         parts.append(f'name="{name}"')
     if return_type:
         parts.append(f'returnType="{return_type}"')
+    if parameters is not None:
+        parts.append(f"parameters={parameters}")
 
     def pred(dex: Dex, ins: Insn) -> bool:
         if ins.opcode not in INVOKE_OPS:
@@ -98,6 +101,10 @@ def method_call_filter(defining_class: Optional[str] = None,
             ret = ref.proto.split(")", 1)[1] if ")" in ref.proto else ""
             # The patcher compares return types with String.startsWith.
             if not ret.startswith(return_type):
+                return False
+        if parameters is not None:
+            declared, _ = _proto_parts(ref.proto)
+            if not _params_match(declared, parameters):
                 return False
         return True
 
@@ -241,12 +248,37 @@ PHOTOS_AVAILABILITY_GATE = Fingerprint(
     ],
 )
 
+# Newer releases moved the PackageManager probes behind a helper class, so the
+# gate calls a zero-argument PackageInfo wrapper followed by two zero-argument
+# boolean wrappers instead of naming PackageManager itself.
+PHOTOS_HELPER_GATE = Fingerprint(
+    name="PhotosGateHelperFingerprint",
+    access_flags=ACC_PUBLIC | ACC_FINAL,
+    forbidden_flags=ACC_STATIC,
+    return_type="V",
+    parameters=["L"],
+    filters=[
+        method_call_filter(return_type="Landroid/content/pm/PackageInfo;"),
+        method_call_filter(return_type="Z", parameters=[]),
+        string_filter("Photos is disabled. Canceling."),
+        method_call_filter(return_type="Z", parameters=[]),
+        string_filter("Photos is suspended. Canceling."),
+    ],
+)
+
 # Filter index -> required register count of the call the patch replaces.
 # Mirrors the `expectedArgs` assertions in UseThirdPartyGalleryPatch.kt.
-GATE_REGISTER_EXPECTATIONS: Dict[int, Tuple[str, int]] = {
-    1: ("Photos PackageInfo probe", 1),
-    2: ("Photos enabled probe", 2),
-    3: ("Photos suspended probe", 2),
+GATE_REGISTER_EXPECTATIONS: Dict[str, Dict[int, Tuple[str, int]]] = {
+    "PhotosAvailabilityGateFingerprint": {
+        1: ("Photos PackageInfo probe", 1),
+        2: ("Photos enabled probe", 2),
+        3: ("Photos suspended probe", 2),
+    },
+    "PhotosGateHelperFingerprint": {
+        0: ("Photos PackageInfo probe", 1),
+        1: ("Photos enabled probe", 1),
+        3: ("Photos suspended probe", 1),
+    },
 }
 
 
@@ -260,11 +292,14 @@ def report(apk: Apk) -> int:
     print(f"dex files   : {len(apk.dexes)}")
     print()
 
-    for fp in (THUMBNAIL_REVIEW_LAUNCHER, PHOTOS_AVAILABILITY_GATE):
-        matches = match_fingerprint(apk, fp)
-        status = "OK" if len(matches) == 1 else "FAIL"
-        if len(matches) != 1:
-            failures += 1
+    def show(fp: Fingerprint, matches: List[FpMatch], *, optional: bool = False) -> None:
+        if len(matches) == 1:
+            status = "OK"
+        elif optional and not matches:
+            # Alternative shape that this release simply does not use.
+            status = "--"
+        else:
+            status = "FAIL"
         print(f"[{status}] {fp.name}: {len(matches)} match(es)")
         for m in matches:
             print(f"        {m.klass}->{m.method}   ({m.dex})")
@@ -273,12 +308,34 @@ def report(apk: Apk) -> int:
                 print(f"                    -> #{ii}")
         print()
 
-    # Mutation preconditions on the gate.
-    gate_matches = match_fingerprint(apk, PHOTOS_AVAILABILITY_GATE)
-    if len(gate_matches) == 1:
-        m = gate_matches[0]
-        print("Mutation preconditions (register counts of replaced calls):")
-        for filter_index, (what, expected) in GATE_REGISTER_EXPECTATIONS.items():
+    launcher_matches = match_fingerprint(apk, THUMBNAIL_REVIEW_LAUNCHER)
+    show(THUMBNAIL_REVIEW_LAUNCHER, launcher_matches)
+    if len(launcher_matches) != 1:
+        failures += 1
+
+    gate_shapes = (
+        (PHOTOS_AVAILABILITY_GATE, match_fingerprint(apk, PHOTOS_AVAILABILITY_GATE)),
+        (PHOTOS_HELPER_GATE, match_fingerprint(apk, PHOTOS_HELPER_GATE)),
+    )
+    for fp, matches in gate_shapes:
+        show(fp, matches, optional=True)
+
+    # Mirror the patch: prefer the direct-probe shape, then the helper shape.
+    resolved = [(fp, matches[0]) for fp, matches in gate_shapes if len(matches) == 1]
+    for fp, matches in gate_shapes:
+        if len(matches) > 1:
+            failures += 1
+            print(f"[FAIL] {fp.name} is ambiguous: {len(matches)} methods match")
+            print()
+    if not resolved:
+        failures += 1
+        print("[FAIL] neither gate shape resolved to exactly one method")
+        print()
+    else:
+        gate_fp, m = resolved[0]
+        print(f"Mutation preconditions for {gate_fp.name} "
+              f"(register counts of replaced calls):")
+        for filter_index, (what, expected) in GATE_REGISTER_EXPECTATIONS[gate_fp.name].items():
             ins = m.insns[m.filter_indices[filter_index]]
             actual = len(invoke_registers(ins))
             ok = actual == expected
@@ -290,7 +347,6 @@ def report(apk: Apk) -> int:
 
     # The launcher must keep its own resolveActivity guard, since the patch
     # reuses it as the "no compatible activity installed" path.
-    launcher_matches = match_fingerprint(apk, THUMBNAIL_REVIEW_LAUNCHER)
     if len(launcher_matches) == 1:
         m = launcher_matches[0]
         has_guard = m.filter_indices[0] < 8

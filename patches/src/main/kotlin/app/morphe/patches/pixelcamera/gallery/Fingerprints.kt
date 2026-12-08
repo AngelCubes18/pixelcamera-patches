@@ -73,7 +73,8 @@ internal object ThumbnailReviewLauncherFingerprint : Fingerprint(
 /**
  * The Google Photos availability gate, run before the review transition starts.
  *
- * In 10.4.117.936816638.14 this is:
+ * This is the older code shape, in which the gate calls `PackageManager`
+ * directly. In 10.4.117.936816638.14 this is:
  *
  * ```
  * .method public final b(Lj$/util/Optional;)V
@@ -92,6 +93,10 @@ internal object ThumbnailReviewLauncherFingerprint : Fingerprint(
  * Photos. The three probes are replaced with extension stand-ins of identical
  * shape; everything else in the method - transition setup, filmstrip lookup,
  * bitmap handoff - is untouched.
+ *
+ * Newer releases moved the two `PackageManager` probes behind a wrapper class;
+ * use [PhotosGateHelperFingerprint] for those. Both shapes are resolved before
+ * anything is mutated, and exactly one must match.
  *
  * The parameter is declared as the bare object type `"L"` rather than
  * `Lj$/util/Optional;` because core-library-desugaring prefixes are a build
@@ -121,6 +126,55 @@ internal object PhotosAvailabilityGateFingerprint : Fingerprint(
     ),
 )
 
+/**
+ * The Google Photos availability gate as refactored in newer releases.
+ *
+ * In 11.1.040.982810059.19 the `PackageManager` probes now live on a small
+ * wrapper class, so the gate no longer names the Photos package or calls
+ * `PackageManager` itself:
+ *
+ * ```
+ * .method public final b(Lj$/util/Optional;)V
+ *     0003: invoke-virtual {v7}, L<gate>;->c()Z
+ *     000c: invoke-virtual {v0}, L<helper>;->a()Landroid/content/pm/PackageInfo;
+ *     0018: if-nez v1, :0056                # null -> "cannot find" dialog
+ *     0028: const-string v0, "Cannot find Photos package info. Canceling."
+ *     0056: invoke-virtual {v0}, L<helper>;->c()Z     # enabled probe
+ *     006b: const-string v0, "Photos is disabled. Canceling."
+ *     0099: invoke-virtual {v0}, L<helper>;->d()Z     # suspended probe
+ *     00ad: const-string v0, "Photos is suspended. Canceling."
+ *     ...
+ *     02e3: invoke-virtual {v0, v1, v2, v3}, L<gate>;->e(Intent,View,Bitmap)Z
+ * .end method
+ * ```
+ *
+ * The wrapper probes take no parameters and return boolean, so each is a
+ * single-register call. The patch replaces the three wrapper calls inside the
+ * gate itself; the wrapper class is left untouched because unrelated
+ * capability checks (for example `Lldp;->af()Z`) also use it.
+ *
+ * Filter order follows the instruction order in the release above: the
+ * PackageInfo call, then the enabled probe, then the disabled log line, then
+ * the suspended probe, then the suspended log line.
+ */
+internal object PhotosGateHelperFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("L"),
+    filters = listOf(
+        // [0] wrapper returning Photos' PackageInfo (null when unavailable)
+        methodCall(returnType = "Landroid/content/pm/PackageInfo;"),
+        // [1] enabled-state wrapper, zero-argument boolean call
+        methodCall(parameters = emptyList(), returnType = "Z"),
+        // [2] log line emitted by the "Photos is disabled" branch
+        string("Photos is disabled. Canceling."),
+        // [3] suspended-state wrapper, zero-argument boolean call
+        methodCall(parameters = emptyList(), returnType = "Z"),
+        // [4] log line emitted by the "Photos is suspended" branch
+        string("Photos is suspended. Canceling."),
+    ),
+)
+
 /** Index into [PhotosAvailabilityGateFingerprint]'s filters. */
 internal const val GATE_PACKAGE_INFO_FILTER = 1
 
@@ -129,3 +183,12 @@ internal const val GATE_ENABLED_SETTING_FILTER = 2
 
 /** Index into [PhotosAvailabilityGateFingerprint]'s filters. */
 internal const val GATE_SUSPENDED_FILTER = 3
+
+/** Index into [PhotosGateHelperFingerprint]'s filters. */
+internal const val HELPER_GATE_PACKAGE_INFO_FILTER = 0
+
+/** Index into [PhotosGateHelperFingerprint]'s filters. */
+internal const val HELPER_GATE_ENABLED_FILTER = 1
+
+/** Index into [PhotosGateHelperFingerprint]'s filters. */
+internal const val HELPER_GATE_SUSPENDED_FILTER = 3

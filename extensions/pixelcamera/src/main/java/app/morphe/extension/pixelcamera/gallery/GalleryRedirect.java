@@ -277,4 +277,28 @@ public final class GalleryRedirect {
     public static boolean isPackageSuspended(PackageManager packageManager, String packageName) {
         return false;
     }
+
+    /**
+     * Replaces the boolean enabled-state probe on the refactored gate, where
+     * Pixel Camera wraps {@link PackageManager#getApplicationEnabledSetting}
+     * in a helper method that takes no arguments.
+     *
+     * @param unusedHelper the app's own helper instance, ignored
+     * @return true, so the gate continues to the review transition
+     */
+    public static boolean photosEnabled(Object unusedHelper) {
+        return true;
+    }
+
+    /**
+     * Replaces the boolean suspended-state probe on the refactored gate, where
+     * Pixel Camera wraps {@link PackageManager#isPackageSuspended} in a helper
+     * method that takes no arguments.
+     *
+     * @param unusedHelper the app's own helper instance, ignored
+     * @return false, so the gate does not bounce to the Photos launcher
+     */
+    public static boolean photosSuspended(Object unusedHelper) {
+        return false;
+    }
 }

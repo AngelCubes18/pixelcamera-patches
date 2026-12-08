@@ -12,7 +12,9 @@ If you have Google Photos disabled, stock Pixel Camera refuses to open the
 thumbnail at all and nags you to re-enable it. This fixes that.
 
 Verified end to end on a stock, unrooted **Pixel 10 Pro XL** (Android 17,
-Pixel Camera 10.4.117.936816638.14).
+Pixel Camera 10.4.117.936816638.14). The gallery patch also resolves against
+Pixel Camera 11.1.040.982810059.19 (fingerprints verified, not yet device
+tested — see [COMPATIBILITY.md](COMPATIBILITY.md)).
 
 ---
 

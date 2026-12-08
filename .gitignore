@@ -1,28 +1,23 @@
-# Gradle
-.gradle/
+# Build artifacts
 build/
+*.mpp
+*.log
+
+# Local configuration
 local.properties
 
-# Never commit Google's APK or anything derived from it.
-work/
-*.apk
-*.apkm
-*.apks
-*.xapk
-*.dex
-findings.json
+# Gradle
+.gradle/
 
-# Signing material
-*.jks
-*.keystore
+# Fingerprint verification temp files
+dex_files.txt
+mpp_contents.txt
+mpp_verify.txt
+version.txt
+temp_java.txt
 
-# IDE
-*.iml
-.idea/
+# Python cache
+tools/__pycache__/
 
-# Python
-__pycache__/
-*.pyc
-
-# Logs
-*.log
+# APK signature cache
+tools/__pycache__/*

@@ -81,6 +81,83 @@ internal fun Match.instructionIndexOrThrow(filterIndex: Int, what: String): Int 
     return matches[filterIndex].index
 }
 
+/**
+ * Replaces the three probes on the older gate shape, where the gate calls
+ * `PackageManager` and returns their raw values.
+ */
+private fun Match.patchLegacyPhotosGate() {
+    val packageInfoIndex =
+        instructionIndexOrThrow(GATE_PACKAGE_INFO_FILTER, "Photos PackageInfo probe")
+    val enabledSettingIndex =
+        instructionIndexOrThrow(GATE_ENABLED_SETTING_FILTER, "Photos enabled probe")
+    val suspendedIndex =
+        instructionIndexOrThrow(GATE_SUSPENDED_FILTER, "Photos suspended probe")
+
+    // Highest index first so that each replacement cannot move a later target.
+    method.replaceCallWithExtensionCall(
+        index = suspendedIndex,
+        expectedArgs = 2,
+        target = "$EXTENSION_CLASS->isPackageSuspended(" +
+            "Landroid/content/pm/PackageManager;Ljava/lang/String;)Z",
+        what = "Photos suspended probe",
+    )
+
+    method.replaceCallWithExtensionCall(
+        index = enabledSettingIndex,
+        expectedArgs = 2,
+        target = "$EXTENSION_CLASS->applicationEnabledSetting(" +
+            "Landroid/content/pm/PackageManager;Ljava/lang/String;)I",
+        what = "Photos enabled probe",
+    )
+
+    method.replaceCallWithExtensionCall(
+        index = packageInfoIndex,
+        expectedArgs = 1,
+        target = "$EXTENSION_CLASS->galleryPackageInfo(" +
+            "Ljava/lang/Object;)Landroid/content/pm/PackageInfo;",
+        what = "Photos PackageInfo probe",
+    )
+}
+
+/**
+ * Replaces the three probes on the refactored gate shape, where a helper class
+ * wraps the `PackageManager` calls and each probe takes only the helper
+ * receiver and returns a primitive.
+ */
+private fun Match.patchHelperPhotosGate() {
+    val packageInfoIndex =
+        instructionIndexOrThrow(HELPER_GATE_PACKAGE_INFO_FILTER, "Photos PackageInfo probe")
+    val enabledIndex =
+        instructionIndexOrThrow(HELPER_GATE_ENABLED_FILTER, "Photos enabled probe")
+    val suspendedIndex =
+        instructionIndexOrThrow(HELPER_GATE_SUSPENDED_FILTER, "Photos suspended probe")
+
+    // Highest index first so that each replacement cannot move a later target.
+    method.replaceCallWithExtensionCall(
+        index = suspendedIndex,
+        expectedArgs = 1,
+        target = "$EXTENSION_CLASS->photosSuspended(" +
+            "Ljava/lang/Object;)Z",
+        what = "Photos suspended probe",
+    )
+
+    method.replaceCallWithExtensionCall(
+        index = enabledIndex,
+        expectedArgs = 1,
+        target = "$EXTENSION_CLASS->photosEnabled(" +
+            "Ljava/lang/Object;)Z",
+        what = "Photos enabled probe",
+    )
+
+    method.replaceCallWithExtensionCall(
+        index = packageInfoIndex,
+        expectedArgs = 1,
+        target = "$EXTENSION_CLASS->galleryPackageInfo(" +
+            "Ljava/lang/Object;)Landroid/content/pm/PackageInfo;",
+        what = "Photos PackageInfo probe",
+    )
+}
+
 @Suppress("unused")
 val useThirdPartyGalleryPatch = bytecodePatch(
     name = "Use third-party gallery",
@@ -108,29 +185,37 @@ val useThirdPartyGalleryPatch = bytecodePatch(
                     "`python tools/dexscan.py hunt <base.apk>` and update Fingerprints.kt.",
             )
 
-        val gateMatch = PhotosAvailabilityGateFingerprint.matchOrNull()
+        // Two known shapes: releases that probe PackageManager directly, and
+        // releases that moved the probes onto a helper class. Resolve only one
+        // so an ambiguous build aborts instead of guessing.
+        val legacyGateMatch = PhotosAvailabilityGateFingerprint.matchOrNull()
+        val helperGateMatch = if (legacyGateMatch == null) {
+            PhotosGateHelperFingerprint.matchOrNull()
+        } else {
+            null
+        }
+
+        val gateMatch = legacyGateMatch ?: helperGateMatch
             ?: throw PatchException(
-                "Could not find the Google Photos availability gate. Expected a " +
-                    "public final void method taking one object parameter that references " +
-                    "\"$PHOTOS_PACKAGE_NAME\", calls a method returning " +
+                "Could not find the Google Photos availability gate. Expected either " +
+                    "(a) a public final void method taking one object parameter that " +
+                    "references \"$PHOTOS_PACKAGE_NAME\", calls a method returning " +
                     "android.content.pm.PackageInfo, calls " +
                     "PackageManager.getApplicationEnabledSetting and " +
                     "PackageManager.isPackageSuspended, and references the string " +
-                    "\"Photos is disabled. Canceling.\". Re-run " +
+                    "\"Photos is disabled. Canceling.\"; or (b) the refactored shape " +
+                    "where the same method calls a PackageInfo-returning wrapper " +
+                    "followed by two zero-argument boolean wrappers, and references " +
+                    "the strings \"Photos is disabled. Canceling.\" and " +
+                    "\"Photos is suspended. Canceling.\". Re-run " +
                     "`python tools/dexscan.py hunt <base.apk>` and update Fingerprints.kt.",
             )
-
-        val packageInfoIndex =
-            gateMatch.instructionIndexOrThrow(GATE_PACKAGE_INFO_FILTER, "Photos PackageInfo probe")
-        val enabledSettingIndex =
-            gateMatch.instructionIndexOrThrow(GATE_ENABLED_SETTING_FILTER, "Photos enabled probe")
-        val suspendedIndex =
-            gateMatch.instructionIndexOrThrow(GATE_SUSPENDED_FILTER, "Photos suspended probe")
 
         logger.info(
             "Targets resolved: launcher=${launcherMatch.originalClassDef.type}" +
                 "->${launcherMatch.originalMethod.name}, " +
-                "gate=${gateMatch.originalClassDef.type}->${gateMatch.originalMethod.name}",
+                "gate=${gateMatch.originalClassDef.type}->${gateMatch.originalMethod.name} " +
+                "(${if (legacyGateMatch != null) "direct probes" else "helper probes"})",
         )
 
         // ------------------------------------------------------------------
@@ -157,34 +242,14 @@ val useThirdPartyGalleryPatch = bytecodePatch(
         // ------------------------------------------------------------------
         // Mutation 2 - neutralise the Google Photos availability gate.
         //
-        // Three same-shape call replacements. Highest index first so that even
-        // if a future patcher release makes replacement shift indices, the
-        // earlier indices stay valid.
+        // Three same-shape call replacements per gate shape. Each helper
+        // replaces the highest index first, so a replacement cannot move a
+        // target that has not been handled yet.
         // ------------------------------------------------------------------
-        val gateMethod = gateMatch.method
-
-        gateMethod.replaceCallWithExtensionCall(
-            index = suspendedIndex,
-            expectedArgs = 2,
-            target = "$EXTENSION_CLASS->isPackageSuspended(" +
-                "Landroid/content/pm/PackageManager;Ljava/lang/String;)Z",
-            what = "Photos suspended probe",
-        )
-
-        gateMethod.replaceCallWithExtensionCall(
-            index = enabledSettingIndex,
-            expectedArgs = 2,
-            target = "$EXTENSION_CLASS->applicationEnabledSetting(" +
-                "Landroid/content/pm/PackageManager;Ljava/lang/String;)I",
-            what = "Photos enabled probe",
-        )
-
-        gateMethod.replaceCallWithExtensionCall(
-            index = packageInfoIndex,
-            expectedArgs = 1,
-            target = "$EXTENSION_CLASS->galleryPackageInfo(" +
-                "Ljava/lang/Object;)Landroid/content/pm/PackageInfo;",
-            what = "Photos PackageInfo probe",
-        )
+        if (legacyGateMatch != null) {
+            gateMatch.patchLegacyPhotosGate()
+        } else {
+            gateMatch.patchHelperPhotosGate()
+        }
     }
 }

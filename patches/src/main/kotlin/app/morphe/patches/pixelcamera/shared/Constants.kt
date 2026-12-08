@@ -47,6 +47,11 @@ internal object Constants {
                 version = "10.4.117.936816638.14",
                 minSdk = 37,
                 description = "Verified on Pixel 10 Pro XL, Android 17 (CP2A.260705.006)."
+            ),
+            AppTarget(
+                version = "11.1.040.982810059.19",
+                minSdk = 37,
+                description = "Direct-probe and helper-probe gate shapes both supported."
             )
         )
     )

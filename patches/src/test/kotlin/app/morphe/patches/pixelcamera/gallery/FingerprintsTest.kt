@@ -27,35 +27,51 @@ class FingerprintsTest {
 
     @Test
     fun `gate filter index constants stay inside the filter list`() {
-        val filters = assertNotNull(
-            PhotosAvailabilityGateFingerprint.filters,
-            "the gate fingerprint must declare instruction filters",
-        )
-
-        for ((name, index) in listOf(
-            "GATE_PACKAGE_INFO_FILTER" to GATE_PACKAGE_INFO_FILTER,
-            "GATE_ENABLED_SETTING_FILTER" to GATE_ENABLED_SETTING_FILTER,
-            "GATE_SUSPENDED_FILTER" to GATE_SUSPENDED_FILTER,
+        for ((fingerprint, indices) in listOf(
+            PhotosAvailabilityGateFingerprint to listOf(
+                "GATE_PACKAGE_INFO_FILTER" to GATE_PACKAGE_INFO_FILTER,
+                "GATE_ENABLED_SETTING_FILTER" to GATE_ENABLED_SETTING_FILTER,
+                "GATE_SUSPENDED_FILTER" to GATE_SUSPENDED_FILTER,
+            ),
+            PhotosGateHelperFingerprint to listOf(
+                "HELPER_GATE_PACKAGE_INFO_FILTER" to HELPER_GATE_PACKAGE_INFO_FILTER,
+                "HELPER_GATE_ENABLED_FILTER" to HELPER_GATE_ENABLED_FILTER,
+                "HELPER_GATE_SUSPENDED_FILTER" to HELPER_GATE_SUSPENDED_FILTER,
+            ),
         )) {
-            assertTrue(
-                index in filters.indices,
-                "$name = $index is outside the ${filters.size} declared filters",
+            val filters = assertNotNull(
+                fingerprint.filters,
+                "the gate fingerprint must declare instruction filters",
             )
+            for ((name, index) in indices) {
+                assertTrue(
+                    index in filters.indices,
+                    "$name = $index is outside the ${filters.size} declared filters",
+                )
+            }
         }
     }
 
     @Test
     fun `gate filter index constants are distinct`() {
-        val indices = listOf(
-            GATE_PACKAGE_INFO_FILTER,
-            GATE_ENABLED_SETTING_FILTER,
-            GATE_SUSPENDED_FILTER,
-        )
-        assertEquals(
-            indices.size,
-            indices.toSet().size,
-            "each mutated probe must map to its own filter",
-        )
+        for (indices in listOf(
+            listOf(
+                GATE_PACKAGE_INFO_FILTER,
+                GATE_ENABLED_SETTING_FILTER,
+                GATE_SUSPENDED_FILTER,
+            ),
+            listOf(
+                HELPER_GATE_PACKAGE_INFO_FILTER,
+                HELPER_GATE_ENABLED_FILTER,
+                HELPER_GATE_SUSPENDED_FILTER,
+            ),
+        )) {
+            assertEquals(
+                indices.size,
+                indices.toSet().size,
+                "each mutated probe must map to its own filter",
+            )
+        }
     }
 
     @Test
@@ -75,22 +91,28 @@ class FingerprintsTest {
     }
 
     @Test
-    fun `gate fingerprint declares an obfuscation-safe parameter type`() {
-        val parameters = assertNotNull(PhotosAvailabilityGateFingerprint.parameters)
-        assertEquals(
-            listOf("L"),
-            parameters,
-            "the desugared java.util.Optional descriptor is a build detail; match any " +
-                "object type instead",
-        )
-        assertEquals("V", PhotosAvailabilityGateFingerprint.returnType)
+    fun `gate fingerprints declare an obfuscation-safe parameter type`() {
+        for (fingerprint in listOf(
+            PhotosAvailabilityGateFingerprint,
+            PhotosGateHelperFingerprint,
+        )) {
+            val parameters = assertNotNull(fingerprint.parameters)
+            assertEquals(
+                listOf("L"),
+                parameters,
+                "the desugared java.util.Optional descriptor is a build detail; match any " +
+                    "object type instead",
+            )
+            assertEquals("V", fingerprint.returnType)
+        }
     }
 
     @Test
-    fun `both fingerprints avoid naming obfuscated classes and methods`() {
+    fun `all fingerprints avoid naming obfuscated classes and methods`() {
         for (fingerprint in listOf(
             ThumbnailReviewLauncherFingerprint,
             PhotosAvailabilityGateFingerprint,
+            PhotosGateHelperFingerprint,
         )) {
             assertEquals(
                 null,

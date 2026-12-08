@@ -13,7 +13,7 @@ python tools/verify_fingerprints.py <base.apk>
 
 | Column | Meaning |
 |---|---|
-| Fingerprints | `PASS` = both fingerprints resolve to exactly one method and all register preconditions hold |
+| Fingerprints | `PASS` = the launcher and one gate shape resolve to exactly one method each, and all register preconditions hold |
 | Patch | did Morphe apply the patch without error |
 | Install | did the patched, renamed build install on an unrooted device |
 | Photo / Video | did tapping the thumbnail open the item in a third-party gallery |
@@ -23,9 +23,30 @@ python tools/verify_fingerprints.py <base.apk>
 | Pixel Camera | versionCode | Android | Device | APK source | Fingerprints | Patch | Install | Photo | Video |
 |---|---|---|---|---|---|---|---|---|---|
 | 10.4.117.936816638.14 | 69481630 | 17 (SDK 37), `CP2A.260705.006` | Pixel 10 Pro XL (`mustang`) | pulled from device via `adb` | **PASS** | **PASS** | **PASS** | **PASS** | **PASS** |
+| 11.1.040.982810059.19 | 69703284 | — | — | downloaded `.apkm`, `base.apk` extracted | **PASS** | — | — | — | — |
 
 Installed as `com.google.android.GoogleCamera.morphe` alongside the untouched
 stock app, on a **stock, unrooted** Pixel 10 Pro XL.
+
+### Notes on 11.1.040.982810059.19
+
+* This row is **fingerprints only**. `python tools/verify_fingerprints.py` was
+  run against the extracted `base.apk`; the bundle was not applied, installed or
+  exercised on a device, so those columns stay `—`.
+* Signing certificate SHA-256
+  `f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83` (v2 + v3),
+  the same Google certificate as 10.4.117.
+* `versionCode` `69703284`, `minSdk`/`targetSdk` 37, 4 DEX files in `base.apk`.
+* Resolved targets (obfuscated names, informational only):
+  * launcher — `Llys;->e(Landroid/content/Intent;Landroid/view/View;Landroid/graphics/Bitmap;)Z`
+  * gate — `Llys;->b(Lj$/util/Optional;)V`
+* The gate no longer references `com.google.android.apps.photos` or calls
+  `PackageManager` directly. The probes moved behind helper `Ltel;`:
+  `Ltel;->a()Landroid/content/pm/PackageInfo;` (PackageInfo, 1 register),
+  `Ltel;->c()Z` (enabled, 1 register), `Ltel;->d()Z` (suspended, 1 register).
+  `PhotosGateHelperFingerprint` matches this shape and the patch rewrites only
+  those three call sites inside `Llys;->b`, because the same helper methods are
+  also used by unrelated capability checks (`Lldp;->af()Z`).
 
 ### Notes on 10.4.117.936816638.14
 

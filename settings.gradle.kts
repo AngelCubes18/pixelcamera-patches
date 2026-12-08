@@ -5,25 +5,13 @@ pluginManagement {
         mavenLocal()
         gradlePluginPortal()
         google()
-        // The Morphe Patcher artifacts are published to GitHub Packages, which
-        // ALWAYS requires authentication - even for public packages.
-        // Provide credentials with either:
-        //   * ~/.gradle/gradle.properties -> gpr.user=<github username>
-        //                                    gpr.key=<PAT with read:packages>
-        //   * environment -> GITHUB_ACTOR / GITHUB_TOKEN
-        maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/MorpheApp/registry")
-            credentials {
-                username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
-                password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
-            }
-        }
         // baksmali/smali source builds - https://github.com/iBotPeaches/smali
         maven { url = uri("https://jitpack.io") }
     }
 }
 
+// The `app.morphe.patches` settings plugin discovers `patches/` and every
+// `extensions/<name>/` module automatically; they are not `include`d by hand.
 plugins {
     id("app.morphe.patches") version "1.3.3"
 }
@@ -40,17 +28,15 @@ settings {
     }
 }
 
-// Use a locally checked out morphe-patcher when one is present next to this
-// repository. Useful when debugging patcher-side behaviour.
-mapOf(
-    "morphe-patcher" to "app.morphe:morphe-patcher",
-).forEach { (libraryPath, libraryName) ->
-    val libDir = file("../$libraryPath")
-    if (libDir.exists()) {
-        includeBuild(libDir) {
-            dependencySubstitution {
-                substitute(module(libraryName)).using(project(":"))
-            }
+// Include the local morphe-patches-gradle-plugin checkout to make the plugin
+// implementation available without requiring GitHub Packages credentials.
+// This provides the app.morphe.patches plugin from the local source.
+includeBuild("C:/Users/cubes/morphe-patches-gradle-plugin") {
+    pluginManagement {
+        repositories {
+            mavenLocal()
+            mavenCentral()
+            google()
         }
     }
 }
